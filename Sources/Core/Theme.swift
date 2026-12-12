@@ -1,10 +1,10 @@
 import SwiftUI
 
 enum AppTheme {
-    static let primary = Color(red: 0.059, green: 0.298, blue: 0.161)
-    static let primaryLight = Color(red: 0.086, green: 0.396, blue: 0.204)
+    static let primary = Color(red: 15.0 / 255.0, green: 61.0 / 255.0, blue: 33.0 / 255.0)
+    static let primaryLight = Color(red: 22.0 / 255.0, green: 92.0 / 255.0, blue: 48.0 / 255.0)
     static let gold = Color(red: 0.851, green: 0.569, blue: 0.024)
-    static let goldSoft = Color(red: 0.980, green: 0.800, blue: 0.082)
+    static let goldSoft = Color(red: 250.0 / 255.0, green: 204.0 / 255.0, blue: 21.0 / 255.0)
     static let surface = Color(.secondarySystemGroupedBackground)
     static let background = Color(.systemGroupedBackground)
     static let danger = Color(red: 0.863, green: 0.149, blue: 0.149)
@@ -16,6 +16,22 @@ enum AppTheme {
         startPoint: .topLeading,
         endPoint: .bottomTrailing
     )
+}
+
+struct BrandLogoView: View {
+    var size: CGFloat = 88
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
+                .fill(AppTheme.primary)
+                .frame(width: size, height: size)
+                .shadow(color: AppTheme.primary.opacity(0.32), radius: size * 0.14, x: 0, y: size * 0.08)
+            Image(systemName: "star.fill")
+                .font(.system(size: size * 0.56, weight: .bold))
+                .foregroundColor(AppTheme.goldSoft)
+        }
+    }
 }
 
 struct StatusBadge: View {

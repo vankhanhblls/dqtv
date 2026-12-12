@@ -13,15 +13,7 @@ struct LoginView: View {
             ScrollView {
                 VStack(spacing: 28) {
                     VStack(spacing: 16) {
-                        ZStack {
-                            Circle()
-                                .fill(AppTheme.heroGradient)
-                                .frame(width: 92, height: 92)
-                                .shadow(color: AppTheme.primary.opacity(0.35), radius: 14, x: 0, y: 8)
-                            Image(systemName: "star.fill")
-                                .font(.system(size: 42))
-                                .foregroundColor(AppTheme.goldSoft)
-                        }
+                        BrandLogoView(size: 92)
 
                         VStack(spacing: 6) {
                             Text("THÔN ĐỘI TRƯỞNG")

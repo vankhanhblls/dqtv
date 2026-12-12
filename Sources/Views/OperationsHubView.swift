@@ -4,8 +4,14 @@ struct OperationsHubView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Công dân & Cư trú") {
+                Section("Công dân & Công cụ Rà soát") {
                     navLink("cong_dan", "Hồ sơ Công dân gốc", "person.3.fill", AppTheme.primary)
+                    NavigationLink {
+                        CitizenToolsView()
+                    } label: {
+                        Label("Rà soát tuổi, API Dân cư & Nhập Excel", systemImage: "person.badge.clock.fill")
+                            .foregroundColor(AppTheme.info)
+                    }
                     navLink("bien_dong_cu_tru", "Biến động cư trú thanh niên", "airplane.departure", .orange)
                     navLink("ho_gia_dinh", "Hộ gia đình & Nhân khẩu", "house.fill", AppTheme.primaryLight)
                 }

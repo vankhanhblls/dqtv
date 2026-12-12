@@ -26,6 +26,21 @@ struct DQTVHubView: View {
                     Text(err).font(.footnote).foregroundColor(AppTheme.danger)
                 }
 
+                Section("Thao tác hàng loạt & Lệnh triệu tập") {
+                    NavigationLink {
+                        TrainingOrdersView()
+                    } label: {
+                        Label("Lệnh gọi huấn luyện & Chấm công hàng loạt", systemImage: "doc.badge.gearshape.fill")
+                            .foregroundColor(AppTheme.primary)
+                    }
+                    Button {
+                        Task { await generateAllowance() }
+                    } label: {
+                        Label("Tổng hợp phụ cấp từ Chấm công", systemImage: "wand.and.stars")
+                            .foregroundColor(AppTheme.gold)
+                    }
+                }
+
                 Section("Phân hệ Dân quân tự vệ") {
                     ForEach(dqModules, id: \.id) { mod in
                         NavigationLink {
@@ -48,15 +63,6 @@ struct DQTVHubView: View {
                             }
                             .padding(.vertical, 3)
                         }
-                    }
-                }
-
-                Section("Thao tác nhanh Tài chính") {
-                    Button {
-                        Task { await generateAllowance() }
-                    } label: {
-                        Label("Tổng hợp phụ cấp từ Chấm công", systemImage: "wand.and.stars")
-                            .foregroundColor(AppTheme.primary)
                     }
                 }
             }

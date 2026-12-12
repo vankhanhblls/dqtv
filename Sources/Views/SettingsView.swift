@@ -34,12 +34,35 @@ struct SettingsView: View {
                     }
                 }
 
-                Section("Trợ lý thông minh") {
+                Section("Trợ lý thông minh & Thống kê") {
                     NavigationLink {
                         AIChatView()
                     } label: {
                         Label("Trợ lý AI Gemini (Tra cứu & Thao tác)", systemImage: "sparkles")
                             .foregroundColor(AppTheme.primary)
+                    }
+                    NavigationLink {
+                        StatisticsView()
+                    } label: {
+                        Label("Thống kê chuyên sâu & Độ tuổi", systemImage: "chart.pie.fill")
+                            .foregroundColor(AppTheme.info)
+                    }
+                }
+
+                if auth.isAdmin {
+                    Section("Quản trị Hệ thống (Admin)") {
+                        NavigationLink {
+                            AdminUsersPermissionsView()
+                        } label: {
+                            Label("Tài khoản & Ma trận phân quyền", systemImage: "person.2.badge.key.fill")
+                                .foregroundColor(AppTheme.primary)
+                        }
+                        NavigationLink {
+                            SystemSettingsView()
+                        } label: {
+                            Label("Cài đặt Đơn vị, AI, API Dân cư & Sao lưu", systemImage: "gearshape.2.fill")
+                                .foregroundColor(AppTheme.info)
+                        }
                     }
                 }
 
