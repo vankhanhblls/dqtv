@@ -21,6 +21,18 @@ targets:
       - path: Resources/LaunchScreen.storyboard
     info:
       path: Resources/Info.plist
+      properties:
+        CFBundleDisplayName: Thôn Đội Trưởng
+        LSRequiresIPhoneOS: true
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        UILaunchScreen:
+          UIColorName: AccentColor
+        UIRequiresFullScreen: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: vn.vankhanh2001.thondoitruong
