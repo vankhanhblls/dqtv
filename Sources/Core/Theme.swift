@@ -1,127 +1,138 @@
 import SwiftUI
+import UIKit
 
 enum AppTheme {
-    static let primary = Color(red: 15.0 / 255.0, green: 61.0 / 255.0, blue: 33.0 / 255.0)
-    static let primaryLight = Color(red: 22.0 / 255.0, green: 92.0 / 255.0, blue: 48.0 / 255.0)
-    static let gold = Color(red: 0.851, green: 0.569, blue: 0.024)
-    static let goldSoft = Color(red: 250.0 / 255.0, green: 204.0 / 255.0, blue: 21.0 / 255.0)
-    static let surface = Color(.secondarySystemGroupedBackground)
-    static let background = Color(.systemGroupedBackground)
-    static let danger = Color(red: 0.863, green: 0.149, blue: 0.149)
-    static let warning = Color(red: 0.918, green: 0.345, blue: 0.047)
-    static let info = Color(red: 0.012, green: 0.412, blue: 0.631)
+    // Primary Vietnamese Military Command palette (adaptive for Light & Dark)
+    static let primary = Color(UIColor { tc in
+        tc.userInterfaceStyle == .dark
+            ? UIColor(red: 52/255, green: 168/255, blue: 102/255, alpha: 1)
+            : UIColor(red: 15/255, green: 68/255, blue: 38/255, alpha: 1)
+    })
 
+    static let primaryDeep = Color(red: 11/255, green: 52/255, blue: 29/255)
+    static let primaryLight = Color(red: 28/255, green: 108/255, blue: 58/255)
+    static let primaryBright = Color(red: 40/255, green: 145/255, blue: 82/255)
+
+    // Ceremonial Gold accents
+    static let gold = Color(UIColor { tc in
+        tc.userInterfaceStyle == .dark
+            ? UIColor(red: 245/255, green: 196/255, blue: 67/255, alpha: 1)
+            : UIColor(red: 194/255, green: 132/255, blue: 8/255, alpha: 1)
+    })
+    static let goldSoft = Color(red: 250/255, green: 204/255, blue: 21/255)
+
+    // Adaptive Surfaces
+    static let background = Color(UIColor { tc in
+        tc.userInterfaceStyle == .dark
+            ? UIColor(red: 11/255, green: 16/255, blue: 13/255, alpha: 1)
+            : UIColor(red: 243/255, green: 246/255, blue: 243/255, alpha: 1)
+    })
+
+    static let surface = Color(UIColor { tc in
+        tc.userInterfaceStyle == .dark
+            ? UIColor(red: 20/255, green: 29/255, blue: 24/255, alpha: 1)
+            : UIColor.white
+    })
+
+    static let surfaceSecondary = Color(UIColor { tc in
+        tc.userInterfaceStyle == .dark
+            ? UIColor(red: 28/255, green: 40/255, blue: 33/255, alpha: 1)
+            : UIColor(red: 235/255, green: 240/255, blue: 236/255, alpha: 1)
+    })
+
+    static let border = Color(UIColor { tc in
+        tc.userInterfaceStyle == .dark
+            ? UIColor(white: 1.0, alpha: 0.09)
+            : UIColor(red: 15/255, green: 61/255, blue: 33/255, alpha: 0.08)
+    })
+
+    // Semantic Status
+    static let success = Color(red: 22/255, green: 163/255, blue: 74/255)
+    static let danger = Color(red: 220/255, green: 38/255, blue: 38/255)
+    static let warning = Color(red: 217/255, green: 119/255, blue: 6/255)
+    static let info = Color(red: 2/255, green: 132/255, blue: 199/255)
+    static let indigo = Color(red: 79/255, green: 70/255, blue: 229/255)
+    static let teal = Color(red: 13/255, green: 148/255, blue: 136/255)
+
+    // Gradients
     static let heroGradient = LinearGradient(
-        colors: [primary, primaryLight],
+        colors: [primaryDeep, primaryLight],
         startPoint: .topLeading,
         endPoint: .bottomTrailing
     )
+
+    static let goldGradient = LinearGradient(
+        colors: [Color(red: 202/255, green: 138/255, blue: 4/255), goldSoft],
+        startPoint: .topLeading,
+        endPoint: .bottomTrailing
+    )
+
+    static let subtleCardShadow = Color.black.opacity(0.05)
+
+    // Layout constants
+    static let radiusSmall: CGFloat = 12
+    static let radiusMedium: CGFloat = 16
+    static let radiusLarge: CGFloat = 22
 }
 
-struct BrandLogoView: View {
-    var size: CGFloat = 88
+// MARK: - Haptic Feedback Helper (iOS 16+ safe)
+enum Haptics {
+    static func light() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
 
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
-                .fill(AppTheme.primary)
-                .frame(width: size, height: size)
-                .shadow(color: AppTheme.primary.opacity(0.32), radius: size * 0.14, x: 0, y: size * 0.08)
-            Image(systemName: "star.fill")
-                .font(.system(size: size * 0.56, weight: .bold))
-                .foregroundColor(AppTheme.goldSoft)
-        }
+    static func medium() {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    }
+
+    static func success() {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+
+    static func warning() {
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+    }
+
+    static func error() {
+        UINotificationFeedbackGenerator().notificationOccurred(.error)
     }
 }
 
-struct StatusBadge: View {
-    let text: String
-    var color: Color = AppTheme.primary
-
-    var body: some View {
-        Text(text)
-            .font(.caption2.weight(.semibold))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(color.opacity(0.14))
-            .foregroundColor(color)
-            .clipShape(Capsule())
-    }
-}
-
-struct SectionCard<Content: View>: View {
-    let title: String?
-    let icon: String?
-    @ViewBuilder let content: Content
-
-    init(title: String? = nil, icon: String? = nil, @ViewBuilder content: () -> Content) {
-        self.title = title
-        self.icon = icon
-        self.content = content()
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if let title = title {
-                HStack(spacing: 8) {
-                    if let icon = icon {
-                        Image(systemName: icon)
-                            .foregroundColor(AppTheme.primary)
-                            .font(.subheadline.weight(.semibold))
-                    }
-                    Text(title)
-                        .font(.headline)
-                        .foregroundColor(.primary)
-                    Spacer()
-                }
-            }
-            content
-        }
-        .padding(16)
-        .background(AppTheme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .shadow(color: Color.black.opacity(0.04), radius: 8, x: 0, y: 2)
-    }
-}
-
-struct KPICard: View {
-    let title: String
-    let value: String
-    let icon: String
-    let color: Color
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Image(systemName: icon)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(color)
-                    .frame(width: 34, height: 34)
-                    .background(color.opacity(0.14))
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                Spacer()
-            }
-            Text(value)
-                .font(.title2.weight(.bold))
-                .foregroundColor(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-            Text(title)
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .lineLimit(2)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AppTheme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .shadow(color: Color.black.opacity(0.04), radius: 6, x: 0, y: 2)
-    }
-}
-
+// MARK: - Formatting Helpers
 func formatVND(_ value: Int) -> String {
     let formatter = NumberFormatter()
     formatter.numberStyle = .decimal
     formatter.groupingSeparator = "."
     return (formatter.string(from: NSNumber(value: value)) ?? "\(value)") + " đ"
+}
+
+func formatCompactVND(_ value: Int) -> String {
+    if value >= 1_000_000_000 {
+        return String(format: "%.1f tỷ", Double(value) / 1_000_000_000)
+    } else if value >= 1_000_000 {
+        return String(format: "%.1f tr", Double(value) / 1_000_000)
+    } else if value >= 1_000 {
+        return String(format: "%.0fk", Double(value) / 1_000)
+    }
+    return "\(value) đ"
+}
+
+func vietnameseTodayString() -> String {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "vi_VN")
+    formatter.dateFormat = "EEEE, dd/MM/yyyy"
+    let raw = formatter.string(from: Date())
+    return raw.prefix(1).uppercased() + raw.dropFirst()
+}
+
+func nameInitials(_ name: String) -> String {
+    let parts = name
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+        .split(separator: " ")
+        .map(String.init)
+    if parts.isEmpty { return "?" }
+    if parts.count == 1 { return String(parts[0].prefix(2)).uppercased() }
+    let first = parts.first?.first.map(String.init) ?? ""
+    let last = parts.last?.first.map(String.init) ?? ""
+    return (first + last).uppercased()
 }
