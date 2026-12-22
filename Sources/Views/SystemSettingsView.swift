@@ -1,31 +1,31 @@
 import SwiftUI
+import UIKit
 
 struct SystemSettingsView: View {
+    @EnvironmentObject var router: AppRouter
+
     @State private var settings: [String: String] = [:]
     @State private var geminiModels: [(id: String, name: String)] = [
         ("gemini-2.5-flash", "Gemini 2.5 Flash"),
         ("gemini-2.5-pro", "Gemini 2.5 Pro"),
         ("gemini-2.0-flash", "Gemini 2.0 Flash")
     ]
-    @State private var isLoading = false
-    @State private var statusMsg: String?
+    @State private var isLoading = true
+    @State private var isSaving = false
     @State private var errorMsg: String?
     @State private var shareURL: URL?
 
     var body: some View {
         Form {
-            if let msg = statusMsg {
-                Section {
-                    Text(msg).font(.footnote).foregroundColor(AppTheme.primary)
-                }
-            }
             if let err = errorMsg {
                 Section {
-                    Text(err).font(.footnote).foregroundColor(AppTheme.danger)
+                    ErrorBannerView(message: err)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
                 }
             }
 
-            Section("Thông tin Đơn vị & Ký duyệt") {
+            Section {
                 settingField("ten_tinh", "Tên Tỉnh / TP")
                 settingField("ten_huyen", "Tên Huyện / Quận")
                 settingField("ten_xa", "Tên UBND Xã / Phường")
@@ -36,78 +36,133 @@ struct SystemSettingsView: View {
                 settingField("ten_thon_doi_pho", "Thôn đội phó")
                 settingField("ten_chi_huy_truong_xa", "Chỉ huy trưởng xã")
                 settingField("so_dien_thoai_truc", "SĐT trực ban")
+            } header: {
+                Label("Thông tin Đơn vị & Ký duyệt", systemImage: "building.2.fill")
             }
 
-            Section("Định mức & Thời hạn phục vụ") {
+            Section {
                 settingField("nam_hien_hanh", "Năm hiện hành")
                 settingField("muc_tro_cap_ngay_cong", "Mức trợ cấp ngày công (VNĐ)")
                 settingField("muc_an_huan_luyen", "Mức ăn huấn luyện (VNĐ)")
                 settingField("thoi_han_phuc_vu_dq", "Thời hạn phục vụ DQ (năm)")
+            } header: {
+                Label("Định mức & Thời hạn phục vụ", systemImage: "banknote.fill")
             }
 
-            Section("Cấu hình Trợ lý AI Gemini") {
-                settingField("gemini_api_key", "Gemini API Key")
+            Section {
+                settingField("gemini_api_key", "Gemini API Key", isSecure: true)
                 Picker("Model AI", selection: binding("gemini_model")) {
                     ForEach(geminiModels, id: \.id) { m in
                         Text(m.name).tag(m.id)
                     }
                 }
-                Button("Kiểm tra & Tải danh sách Model Gemini") {
+                Button {
                     Task { await testGeminiModels() }
+                } label: {
+                    Label("Kiểm tra & Tải danh sách Model Gemini", systemImage: "sparkles")
+                        .foregroundColor(AppTheme.primary)
                 }
+            } header: {
+                Label("Cấu hình Trợ lý AI Gemini", systemImage: "cpu.fill")
             }
 
-            Section("Liên thông API Dân cư") {
+            Section {
                 settingField("dan_cu_api_url", "URL API Dân cư")
-                settingField("dan_cu_api_key", "X-API-Key Dân cư")
+                settingField("dan_cu_api_key", "X-API-Key Dân cư", isSecure: true)
                 settingField("dan_cu_per_page", "Số bản ghi / trang")
-                Button("Kiểm tra kết nối API Dân cư") {
+                Button {
                     Task { await testDanCu() }
+                } label: {
+                    Label("Kiểm tra kết nối API Dân cư", systemImage: "network")
+                        .foregroundColor(AppTheme.info)
                 }
+            } header: {
+                Label("Liên thông API Dân cư", systemImage: "link")
             }
 
-            Section("Kênh thông báo (Telegram / Zalo OA / Webhook)") {
-                Toggle("Bật Telegram", isOn: boolBinding("telegram_enabled"))
-                settingField("telegram_bot_token", "Telegram Bot Token")
-                settingField("telegram_chat_id", "Telegram Chat ID")
-                Toggle("Bật Zalo OA", isOn: boolBinding("zalo_enabled"))
-                settingField("zalo_oa_access_token", "Zalo OA Access Token")
-                settingField("zalo_user_id", "Zalo User ID")
-                Toggle("Bật Webhook", isOn: boolBinding("webhook_enabled"))
-                settingField("webhook_url", "Webhook URL")
-                Button("Gửi thông báo thử nghiệm") {
+            Section {
+                Toggle("Bật Telegram", isOn: boolBinding("telegram_enabled")).tint(AppTheme.primary)
+                if settings["telegram_enabled"] == "1" {
+                    settingField("telegram_bot_token", "Telegram Bot Token", isSecure: true)
+                    settingField("telegram_chat_id", "Telegram Chat ID")
+                }
+
+                Toggle("Bật Zalo OA", isOn: boolBinding("zalo_enabled")).tint(AppTheme.primary)
+                if settings["zalo_enabled"] == "1" {
+                    settingField("zalo_oa_access_token", "Zalo OA Access Token", isSecure: true)
+                    settingField("zalo_user_id", "Zalo User ID")
+                }
+
+                Toggle("Bật Webhook", isOn: boolBinding("webhook_enabled")).tint(AppTheme.primary)
+                if settings["webhook_enabled"] == "1" {
+                    settingField("webhook_url", "Webhook URL")
+                }
+
+                Button {
                     Task { await testNotification() }
+                } label: {
+                    Label("Gửi thông báo thử nghiệm", systemImage: "paperplane.fill")
+                        .foregroundColor(AppTheme.primary)
                 }
+            } header: {
+                Label("Kênh thông báo (Telegram / Zalo / Webhook)", systemImage: "bell.badge.fill")
             }
 
-            Section("Tích hợp ngoài & Sao lưu dữ liệu") {
+            Section {
                 HStack {
                     Text("External API Key")
+                        .font(.subheadline)
                     Spacer()
-                    Text(settings["external_api_key"] ?? "")
+                    Text(settings["external_api_key"] ?? "Chưa cấp")
                         .font(.caption.monospaced())
                         .foregroundColor(.secondary)
                         .lineLimit(1)
+                    if let key = settings["external_api_key"], !key.isEmpty {
+                        Button {
+                            UIPasteboard.general.string = key
+                            router.showToast("Đã sao chép External API Key.", style: .info)
+                        } label: {
+                            Image(systemName: "doc.on.doc")
+                                .font(.caption)
+                                .foregroundColor(AppTheme.primary)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
-                Button("Cấp lại External API Key mới") {
+                Button {
                     Task { await rotateExternalKey() }
+                } label: {
+                    Label("Cấp lại External API Key mới", systemImage: "key.radiowaves.forward.fill")
                 }
-                Button("Tải bản sao lưu toàn bộ dữ liệu (JSON)") {
+                Button {
                     Task { await downloadBackup() }
+                } label: {
+                    Label("Tải bản sao lưu toàn bộ dữ liệu (JSON)", systemImage: "arrow.down.doc.fill")
+                        .foregroundColor(AppTheme.primary)
                 }
-                NavigationLink("Thư mục lưu trữ tài liệu máy chủ") {
+                NavigationLink {
                     ServerStorageBrowserView()
+                } label: {
+                    Label("Thư mục lưu trữ tài liệu máy chủ", systemImage: "externaldrive.fill")
                 }
+            } header: {
+                Label("Tích hợp ngoài & Sao lưu", systemImage: "externaldrive.badge.checkmark")
             }
         }
         .navigationTitle("Cài đặt Hệ thống")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Lưu") {
+                Button {
                     Task { await saveSettings() }
+                } label: {
+                    if isSaving {
+                        ProgressView()
+                    } else {
+                        Text("Lưu").fontWeight(.bold)
+                    }
                 }
-                .fontWeight(.semibold)
+                .disabled(isSaving)
             }
         }
         .task {
@@ -121,13 +176,22 @@ struct SystemSettingsView: View {
         }
     }
 
-    private func settingField(_ key: String, _ label: String) -> some View {
+    private func settingField(_ key: String, _ label: String, isSecure: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(label).font(.caption).foregroundColor(.secondary)
-            TextField(label, text: binding(key))
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
+            Text(label)
+                .font(.caption.weight(.medium))
+                .foregroundColor(.secondary)
+            if isSecure {
+                SecureField(label, text: binding(key))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            } else {
+                TextField(label, text: binding(key))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            }
         }
+        .padding(.vertical, 2)
     }
 
     private func binding(_ key: String) -> Binding<String> {
@@ -154,18 +218,21 @@ struct SystemSettingsView: View {
                 for (k, v) in obj { map[k] = v.stringValue }
                 settings = map
             }
+            errorMsg = nil
         } catch {
             errorMsg = error.localizedDescription
         }
     }
 
     private func saveSettings() async {
+        isSaving = true
+        defer { isSaving = false }
         do {
             _ = try await APIClient.shared.requestJSON("/api/settings", method: "PUT", body: settings)
-            statusMsg = "Đã lưu cấu hình hệ thống thành công."
+            router.showToast("Đã lưu cấu hình hệ thống thành công.", style: .success)
             errorMsg = nil
         } catch {
-            errorMsg = error.localizedDescription
+            router.showToast(error.localizedDescription, style: .error)
         }
     }
 
@@ -181,11 +248,11 @@ struct SystemSettingsView: View {
                     guard let m = $0.objectValue else { return nil }
                     return (m.str("id"), m.str("name"))
                 }
-                statusMsg = "Đã tải \(geminiModels.count) model Gemini thành công."
+                router.showToast("Đã tải \(geminiModels.count) model Gemini thành công.", style: .success)
                 errorMsg = nil
             }
         } catch {
-            errorMsg = error.localizedDescription
+            router.showToast(error.localizedDescription, style: .error)
         }
     }
 
@@ -201,20 +268,20 @@ struct SystemSettingsView: View {
                 ]
             )
             let total = res.objectValue?.int("total") ?? 0
-            statusMsg = "Kết nối API Dân cư thành công (\(total) nhân khẩu)."
+            router.showToast("Kết nối API Dân cư thành công (\(total) nhân khẩu).", style: .success)
             errorMsg = nil
         } catch {
-            errorMsg = error.localizedDescription
+            router.showToast(error.localizedDescription, style: .error)
         }
     }
 
     private func testNotification() async {
         do {
             _ = try await APIClient.shared.requestJSON("/api/notifications/test", method: "POST", body: settings)
-            statusMsg = "Đã gửi thông báo thử nghiệm."
+            router.showToast("Đã gửi thông báo thử nghiệm.", style: .success)
             errorMsg = nil
         } catch {
-            errorMsg = error.localizedDescription
+            router.showToast(error.localizedDescription, style: .error)
         }
     }
 
@@ -223,10 +290,10 @@ struct SystemSettingsView: View {
             let res = try await APIClient.shared.requestJSON("/api/settings/rotate-external-key", method: "POST")
             if let key = res.objectValue?.str("external_api_key"), !key.isEmpty {
                 settings["external_api_key"] = key
-                statusMsg = "Đã cấp External API Key mới: \(key)"
+                router.showToast("Đã cấp External API Key mới.", style: .success)
             }
         } catch {
-            errorMsg = error.localizedDescription
+            router.showToast(error.localizedDescription, style: .error)
         }
     }
 
@@ -235,49 +302,62 @@ struct SystemSettingsView: View {
             let url = try await APIClient.shared.downloadFile("/api/backup/json", suggestedName: "Backup_ThonDoiTruong.json")
             shareURL = url
         } catch {
-            errorMsg = error.localizedDescription
+            router.showToast(error.localizedDescription, style: .error)
         }
     }
 }
 
 struct ServerStorageBrowserView: View {
+    @EnvironmentObject var router: AppRouter
+
     @State private var currentUploadDir = ""
     @State private var currentPath = ""
     @State private var parentPath = ""
     @State private var roots: [(name: String, path: String)] = []
     @State private var folders: [(name: String, path: String)] = []
     @State private var newFolderName = ""
-    @State private var statusMsg: String?
     @State private var errorMsg: String?
 
     var body: some View {
         List {
-            Section("Đang lưu tại") {
-                Text(currentUploadDir.isEmpty ? "Mặc định" : currentUploadDir)
-                    .font(.caption.monospaced())
-            }
-            if let msg = statusMsg {
-                Text(msg).font(.footnote).foregroundColor(AppTheme.primary)
+            Section("Thư mục lưu trữ hiện hành") {
+                HStack(spacing: 10) {
+                    Image(systemName: "externaldrive.fill.badge.checkmark")
+                        .foregroundColor(AppTheme.primary)
+                    Text(currentUploadDir.isEmpty ? "Mặc định máy chủ" : currentUploadDir)
+                        .font(.caption.monospaced())
+                        .foregroundColor(.primary)
+                }
             }
             if let err = errorMsg {
-                Text(err).font(.footnote).foregroundColor(AppTheme.danger)
+                Section {
+                    ErrorBannerView(message: err)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                }
             }
             if !currentPath.isEmpty {
-                Section("Thư mục hiện tại: \(currentPath)") {
+                Section("Đang xem: \(currentPath)") {
                     if !parentPath.isEmpty {
-                        Button(".. (Lên thư mục cha)") {
+                        Button {
                             Task { await browse(parentPath) }
+                        } label: {
+                            Label("Lên thư mục cha (..)", systemImage: "arrow.up.doc")
                         }
                     }
-                    Button("Chọn thư mục này làm nơi lưu tài liệu") {
+                    Button {
                         Task { await selectFolder(currentPath) }
+                    } label: {
+                        Label("Chọn thư mục này làm nơi lưu tài liệu", systemImage: "checkmark.circle.fill")
+                            .foregroundColor(AppTheme.primary)
+                            .fontWeight(.semibold)
                     }
-                    .foregroundColor(AppTheme.primary)
                     HStack {
                         TextField("Tên thư mục mới...", text: $newFolderName)
                         Button("Tạo") {
                             Task { await createFolder() }
                         }
+                        .fontWeight(.semibold)
                         .disabled(newFolderName.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                 }
@@ -289,11 +369,14 @@ struct ServerStorageBrowserView: View {
                         Task { await browse(item.path) }
                     } label: {
                         Label(item.name, systemImage: "folder.fill")
+                            .foregroundColor(.primary)
                     }
                 }
             }
         }
+        .listStyle(.insetGrouped)
         .navigationTitle("Lưu trữ máy chủ")
+        .navigationBarTitleDisplayMode(.inline)
         .task { await browse("") }
     }
 
@@ -328,10 +411,10 @@ struct ServerStorageBrowserView: View {
                 body: ["parent_path": currentPath, "folder_name": newFolderName]
             )
             newFolderName = ""
-            statusMsg = "Đã tạo thư mục mới."
+            router.showToast("Đã tạo thư mục mới.", style: .success)
             await browse(currentPath)
         } catch {
-            errorMsg = error.localizedDescription
+            router.showToast(error.localizedDescription, style: .error)
         }
     }
 
@@ -343,9 +426,9 @@ struct ServerStorageBrowserView: View {
                 body: ["path": path]
             )
             currentUploadDir = path
-            statusMsg = "Đã đổi thư mục lưu tài liệu thành công."
+            router.showToast("Đã đổi thư mục lưu tài liệu thành công.", style: .success)
         } catch {
-            errorMsg = error.localizedDescription
+            router.showToast(error.localizedDescription, style: .error)
         }
     }
 }

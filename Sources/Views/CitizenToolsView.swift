@@ -2,42 +2,60 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct CitizenToolsView: View {
+    @EnvironmentObject var router: AppRouter
+
     @State private var selectedTab = 0
     @State private var nvqs17: [JSONRecord] = []
     @State private var nvqs1827: [JSONRecord] = []
     @State private var dqEligible: [JSONRecord] = []
     @State private var selectedIds: Set<Int> = []
+    @State private var isLoadingScan = true
 
     @State private var danCuItems: [JSONRecord] = []
     @State private var danCuSelected: Set<Int> = []
     @State private var danCuQuery = ""
     @State private var danCuAgeGroup = ""
+    @State private var isLoadingDanCu = false
 
     @State private var showExcelImporter = false
+    @State private var isImportingExcel = false
     @State private var shareURL: URL?
-    @State private var statusMsg: String?
     @State private var errorMsg: String?
 
     var body: some View {
-        VStack(spacing: 0) {
-            Picker("", selection: $selectedTab) {
-                Text("Rà soát tuổi").tag(0)
-                Text("API Dân cư").tag(1)
-                Text("Nhập Excel").tag(2)
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(AppTheme.background)
+        ZStack(alignment: .bottom) {
+            VStack(spacing: 0) {
+                Picker("", selection: $selectedTab) {
+                    Text("Rà soát tuổi").tag(0)
+                    Text("API Dân cư").tag(1)
+                    Text("Nhập Excel").tag(2)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(AppTheme.background)
 
-            if selectedTab == 0 {
-                ageScanView
-            } else if selectedTab == 1 {
-                danCuView
-            } else {
-                excelImportView
+                if selectedTab == 0 {
+                    ageScanView
+                } else if selectedTab == 1 {
+                    danCuView
+                } else {
+                    excelImportView
+                }
+            }
+
+            // Sticky Floating Selection Bar
+            if selectedTab == 0 && !selectedIds.isEmpty {
+                floatingAgeBar
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if selectedTab == 1 && !danCuSelected.isEmpty {
+                floatingDanCuBar
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: selectedIds.count)
+        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: danCuSelected.count)
+        .background(AppTheme.background.ignoresSafeArea())
         .navigationTitle("Công cụ Công dân")
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -56,147 +74,357 @@ struct CitizenToolsView: View {
         }
     }
 
+    // MARK: - Tab 1: Age Scan
     private var ageScanView: some View {
-        List {
-            if let msg = statusMsg {
-                Text(msg).font(.footnote).foregroundColor(AppTheme.primary)
-            }
-            if let err = errorMsg {
-                Text(err).font(.footnote).foregroundColor(AppTheme.danger)
-            }
-            if !selectedIds.isEmpty {
-                Section("Đưa hàng loạt vào nguồn (Đã chọn \(selectedIds.count))") {
-                    Button("Đưa vào nguồn NVQS") {
-                        Task { await bulkEnroll(target: "nvqs") }
-                    }
-                    .foregroundColor(AppTheme.primary)
-                    Button("Đưa vào nguồn DQTV") {
-                        Task { await bulkEnroll(target: "dq") }
-                    }
-                    .foregroundColor(AppTheme.info)
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 16) {
+                if let err = errorMsg {
+                    ErrorBannerView(message: err) { Task { await loadAgeScan() } }
+                }
+
+                // Summary Strip
+                HStack(spacing: 10) {
+                    miniAgePill("Nam 17t", count: nvqs17.count, color: AppTheme.warning)
+                    miniAgePill("Nam 18-27t", count: nvqs1827.count, color: AppTheme.gold)
+                    miniAgePill("DQTV 18-45t", count: dqEligible.count, color: AppTheme.primary)
+                }
+
+                if isLoadingScan && nvqs17.isEmpty && nvqs1827.isEmpty && dqEligible.isEmpty {
+                    ShimmerBox(height: 150, cornerRadius: 16)
+                    ShimmerBox(height: 150, cornerRadius: 16)
+                } else {
+                    citizenScanCard("Nam đủ 17 tuổi chưa ĐK NVQS", icon: "17.circle.fill", color: AppTheme.warning, items: nvqs17)
+                    citizenScanCard("Nam 18–27 tuổi chưa vào NVQS", icon: "star.circle.fill", color: AppTheme.gold, items: nvqs1827)
+                    citizenScanCard("Đủ tuổi tham gia DQTV (18–45)", icon: "shield.checkered", color: AppTheme.primary, items: dqEligible)
                 }
             }
-            citizenScanSection("Nam đủ 17 tuổi chưa ĐK NVQS", items: nvqs17)
-            citizenScanSection("Nam 18–27 tuổi chưa vào NVQS", items: nvqs1827)
-            citizenScanSection("Đủ tuổi tham gia DQTV (18–45)", items: dqEligible)
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, selectedIds.isEmpty ? 24 : 96)
         }
-        .listStyle(.insetGrouped)
         .refreshable { await loadAgeScan() }
     }
 
+    private func miniAgePill(_ label: String, count: Int, color: Color) -> some View {
+        VStack(spacing: 4) {
+            Text("\(count)")
+                .font(.title3.weight(.bold).monospacedDigit())
+                .foregroundColor(color)
+            Text(label)
+                .font(.caption2.weight(.medium))
+                .foregroundColor(.secondary)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .background(AppTheme.surface)
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(AppTheme.border, lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
     @ViewBuilder
-    private func citizenScanSection(_ title: String, items: [JSONRecord]) -> some View {
-        Section("\(title) (\(items.count))") {
+    private func citizenScanCard(_ title: String, icon: String, color: Color, items: [JSONRecord]) -> some View {
+        let ids = items.map { $0.int("id") }
+        let allSelected = !ids.isEmpty && ids.allSatisfy { selectedIds.contains($0) }
+
+        SectionCard(
+            title: "\(title) (\(items.count))",
+            icon: icon,
+            accent: color,
+            trailing: items.isEmpty ? nil : AnyView(
+                Button(allSelected ? "Bỏ chọn" : "Chọn hết") {
+                    Haptics.light()
+                    if allSelected {
+                        ids.forEach { selectedIds.remove($0) }
+                    } else {
+                        ids.forEach { selectedIds.insert($0) }
+                    }
+                }
+                .font(.caption.weight(.bold))
+                .foregroundColor(color)
+            )
+        ) {
             if items.isEmpty {
-                Text("Không có công dân nào").font(.caption).foregroundColor(.secondary)
+                Text("Không có công dân nào trong nhóm này.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.vertical, 8)
             } else {
-                ForEach(Array(items.enumerated()), id: \.offset) { _, c in
-                    let cid = c.int("id")
-                    Button {
-                        if selectedIds.contains(cid) {
-                            selectedIds.remove(cid)
-                        } else {
-                            selectedIds.insert(cid)
-                        }
-                    } label: {
-                        HStack {
-                            Image(systemName: selectedIds.contains(cid) ? "checkmark.circle.fill" : "circle")
-                                .foregroundColor(selectedIds.contains(cid) ? AppTheme.primary : .secondary)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(c.str("ho_ten")).font(.subheadline.weight(.semibold)).foregroundColor(.primary)
-                                Text("NS: \(c.str("ngay_sinh")) • CCCD: \(c.str("cccd"))").font(.caption).foregroundColor(.secondary)
+                VStack(spacing: 8) {
+                    ForEach(Array(items.enumerated()), id: \.offset) { idx, c in
+                        let cid = c.int("id")
+                        let isSel = selectedIds.contains(cid)
+                        if idx > 0 { Divider() }
+                        Button {
+                            Haptics.light()
+                            if isSel { selectedIds.remove(cid) } else { selectedIds.insert(cid) }
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: isSel ? "checkmark.circle.fill" : "circle")
+                                    .font(.title3)
+                                    .foregroundColor(isSel ? color : .secondary.opacity(0.6))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(c.str("ho_ten"))
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundColor(.primary)
+                                    Text("NS: \(c.str("ngay_sinh")) • CCCD: \(c.str("cccd"))")
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                }
+                                Spacer()
                             }
+                            .padding(.vertical, 2)
                         }
+                        .buttonStyle(.plain)
                     }
                 }
             }
         }
     }
 
+    private var floatingAgeBar: some View {
+        HStack(spacing: 10) {
+            Text("Đã chọn \(selectedIds.count)")
+                .font(.caption.weight(.bold))
+                .foregroundColor(.primary)
+            Spacer()
+            Button {
+                Task { await bulkEnroll(target: "nvqs") }
+            } label: {
+                Text("Vào NVQS")
+                    .font(.caption.weight(.bold))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    .background(AppTheme.heroGradient)
+                    .foregroundColor(.white)
+                    .clipShape(Capsule())
+            }
+            Button {
+                Task { await bulkEnroll(target: "dq") }
+            } label: {
+                Text("Vào DQTV")
+                    .font(.caption.weight(.bold))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    .background(AppTheme.info)
+                    .foregroundColor(.white)
+                    .clipShape(Capsule())
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(.ultraThinMaterial)
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(AppTheme.primary.opacity(0.25), lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .shadow(color: Color.black.opacity(0.14), radius: 14, x: 0, y: 6)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 12)
+    }
+
+    // MARK: - Tab 2: API Dan Cu
     private var danCuView: some View {
-        List {
-            if let msg = statusMsg {
-                Text(msg).font(.footnote).foregroundColor(AppTheme.primary)
-            }
-            if let err = errorMsg {
-                Text(err).font(.footnote).foregroundColor(AppTheme.danger)
-            }
-            Section("Tìm kiếm & Lọc từ API Dân cư") {
-                TextField("Tìm họ tên, CCCD, mã hộ...", text: $danCuQuery)
-                Picker("Nhóm tuổi", selection: $danCuAgeGroup) {
-                    Text("Tất cả").tag("")
-                    Text("Nam 17 tuổi").tag("nvqs_17")
-                    Text("Nam 18–27 tuổi").tag("nvqs_18_27")
-                    Text("Độ tuổi DQTV").tag("dq_18_45")
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 16) {
+                if let err = errorMsg {
+                    ErrorBannerView(message: err)
                 }
-                Button("Tải danh sách từ API Dân cư") {
-                    Task { await loadDanCu() }
-                }
-                .foregroundColor(AppTheme.primary)
-            }
-            if !danCuSelected.isEmpty {
-                Section {
-                    Button("Nhập \(danCuSelected.count) công dân đã chọn vào Hồ sơ gốc") {
-                        Task { await importSelectedDanCu() }
-                    }
-                    .foregroundColor(AppTheme.primary)
-                    .fontWeight(.semibold)
-                }
-            }
-            Section("Kết quả (\(danCuItems.count))") {
-                ForEach(Array(danCuItems.enumerated()), id: \.offset) { idx, item in
-                    Button {
-                        if danCuSelected.contains(idx) {
-                            danCuSelected.remove(idx)
-                        } else {
-                            danCuSelected.insert(idx)
-                        }
-                    } label: {
+
+                SectionCard(title: "Truy vấn API Dân cư quốc gia / xã", icon: "network", accent: AppTheme.info) {
+                    VStack(spacing: 12) {
+                        TextField("Tìm họ tên, CCCD, mã hộ...", text: $danCuQuery)
+                            .padding(12)
+                            .background(AppTheme.surfaceSecondary)
+                            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+
                         HStack {
-                            Image(systemName: danCuSelected.contains(idx) ? "checkmark.circle.fill" : "circle")
-                                .foregroundColor(danCuSelected.contains(idx) ? AppTheme.primary : .secondary)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(item.str("ho_ten")).font(.subheadline.weight(.semibold)).foregroundColor(.primary)
-                                Text("NS: \(item.str("ngay_sinh")) • CCCD: \(item.str("cccd"))").font(.caption).foregroundColor(.secondary)
-                            }
+                            Text("Nhóm độ tuổi")
+                                .font(.subheadline)
+                                .foregroundColor(.secondary)
                             Spacer()
-                            if item.bool("already_exists") {
-                                StatusBadge(text: "Đã có", color: .gray)
+                            Picker("Nhóm tuổi", selection: $danCuAgeGroup) {
+                                Text("Tất cả").tag("")
+                                Text("Nam 17 tuổi").tag("nvqs_17")
+                                Text("Nam 18–27 tuổi").tag("nvqs_18_27")
+                                Text("Độ tuổi DQTV").tag("dq_18_45")
+                            }
+                            .pickerStyle(.menu)
+                        }
+
+                        Button {
+                            Task { await loadDanCu() }
+                        } label: {
+                            HStack {
+                                if isLoadingDanCu {
+                                    ProgressView().tint(.white)
+                                } else {
+                                    Image(systemName: "arrow.down.circle.fill")
+                                    Text("Tải danh sách từ API Dân cư")
+                                        .font(.subheadline.weight(.bold))
+                                }
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(AppTheme.heroGradient)
+                            .foregroundColor(.white)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .disabled(isLoadingDanCu)
+                    }
+                }
+
+                if !danCuItems.isEmpty {
+                    SectionCard(title: "Kết quả API Dân cư (\(danCuItems.count))", icon: "person.2.fill", accent: AppTheme.primary) {
+                        VStack(spacing: 10) {
+                            ForEach(Array(danCuItems.enumerated()), id: \.offset) { idx, item in
+                                let isSel = danCuSelected.contains(idx)
+                                if idx > 0 { Divider() }
+                                Button {
+                                    Haptics.light()
+                                    if isSel { danCuSelected.remove(idx) } else { danCuSelected.insert(idx) }
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        Image(systemName: isSel ? "checkmark.circle.fill" : "circle")
+                                            .font(.title3)
+                                            .foregroundColor(isSel ? AppTheme.primary : .secondary.opacity(0.6))
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(item.str("ho_ten"))
+                                                .font(.subheadline.weight(.semibold))
+                                                .foregroundColor(.primary)
+                                            Text("NS: \(item.str("ngay_sinh")) • CCCD: \(item.str("cccd"))")
+                                                .font(.caption)
+                                                .foregroundColor(.secondary)
+                                        }
+                                        Spacer()
+                                        if item.bool("already_exists") {
+                                            StatusBadge(text: "Đã có", color: .secondary)
+                                        }
+                                    }
+                                }
+                                .buttonStyle(.plain)
                             }
                         }
                     }
                 }
             }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, danCuSelected.isEmpty ? 24 : 96)
         }
-        .listStyle(.insetGrouped)
     }
 
+    private var floatingDanCuBar: some View {
+        HStack {
+            Text("Đã chọn \(danCuSelected.count) nhân khẩu")
+                .font(.caption.weight(.bold))
+            Spacer()
+            Button {
+                Task { await importSelectedDanCu() }
+            } label: {
+                Label("Nhập vào Hồ sơ gốc", systemImage: "square.and.arrow.down.fill")
+                    .font(.caption.weight(.bold))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    .background(AppTheme.heroGradient)
+                    .foregroundColor(.white)
+                    .clipShape(Capsule())
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(.ultraThinMaterial)
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(AppTheme.primary.opacity(0.25), lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .shadow(color: Color.black.opacity(0.14), radius: 14, x: 0, y: 6)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 12)
+    }
+
+    // MARK: - Tab 3: Excel Import
     private var excelImportView: some View {
-        List {
-            if let msg = statusMsg {
-                Text(msg).font(.footnote).foregroundColor(AppTheme.primary)
-            }
-            if let err = errorMsg {
-                Text(err).font(.footnote).foregroundColor(AppTheme.danger)
-            }
-            Section("Nhập hàng loạt Công dân từ Excel / CSV") {
-                Button {
-                    Task { await downloadTemplate() }
-                } label: {
-                    Label("Tải file Excel mẫu (Mau_Nhap_Cong_Dan.xlsx)", systemImage: "arrow.down.doc.fill")
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 16) {
+                if let err = errorMsg {
+                    ErrorBannerView(message: err)
                 }
-                Button {
-                    showExcelImporter = true
-                } label: {
-                    Label("Chọn file .xlsx hoặc .csv để nhập", systemImage: "square.and.arrow.up.fill")
-                        .foregroundColor(AppTheme.primary)
+
+                SectionCard(
+                    title: "Nhập Công dân từ Excel / CSV",
+                    subtitle: "Hỗ trợ định dạng .xlsx và .csv chuẩn cột hệ thống",
+                    icon: "tablecells.fill",
+                    accent: AppTheme.primary
+                ) {
+                    VStack(spacing: 14) {
+                        VStack(spacing: 10) {
+                            Image(systemName: "doc.badge.arrow.up.fill")
+                                .font(.system(size: 38))
+                                .foregroundColor(AppTheme.primary)
+                            Text("Chọn tệp Excel danh sách công dân")
+                                .font(.subheadline.weight(.bold))
+                            Text("Tải file mẫu trước để điền đúng tên cột, sau đó tải lên để tự động đồng bộ hàng loạt.")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 20)
+                        .padding(.horizontal, 12)
+                        .background(AppTheme.surfaceSecondary.opacity(0.65))
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                        Button {
+                            Haptics.light()
+                            showExcelImporter = true
+                        } label: {
+                            HStack {
+                                if isImportingExcel {
+                                    ProgressView().tint(.white)
+                                } else {
+                                    Image(systemName: "square.and.arrow.up.fill")
+                                    Text("Chọn file .xlsx / .csv để nhập")
+                                        .font(.subheadline.weight(.bold))
+                                }
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 13)
+                            .background(AppTheme.heroGradient)
+                            .foregroundColor(.white)
+                            .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                        }
+                        .disabled(isImportingExcel)
+
+                        Button {
+                            Task { await downloadTemplate() }
+                        } label: {
+                            Label("Tải file Excel mẫu (Mau_Nhap_Cong_Dan.xlsx)", systemImage: "arrow.down.doc.fill")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(AppTheme.info.opacity(0.12))
+                                .foregroundColor(AppTheme.info)
+                                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
             }
+            .padding(16)
         }
-        .listStyle(.insetGrouped)
     }
 
+    // MARK: - API Calls
     private func loadAgeScan() async {
+        isLoadingScan = true
+        defer { isLoadingScan = false }
         do {
             let res = try await APIClient.shared.requestJSON("/api/citizens/age-scan")
             if let obj = res.objectValue {
@@ -219,14 +447,16 @@ struct CitizenToolsView: View {
             )
             let added = res.objectValue?.int("added") ?? 0
             selectedIds.removeAll()
-            statusMsg = "Đã đưa \(added) công dân vào nguồn \(target.uppercased())."
+            router.showToast("Đã đưa \(added) công dân vào nguồn \(target.uppercased()).", style: .success)
             await loadAgeScan()
         } catch {
-            errorMsg = error.localizedDescription
+            router.showToast(error.localizedDescription, style: .error)
         }
     }
 
     private func loadDanCu() async {
+        isLoadingDanCu = true
+        defer { isLoadingDanCu = false }
         var q: [URLQueryItem] = []
         if !danCuQuery.isEmpty { q.append(URLQueryItem(name: "q", value: danCuQuery)) }
         if !danCuAgeGroup.isEmpty { q.append(URLQueryItem(name: "age_group", value: danCuAgeGroup)) }
@@ -256,10 +486,10 @@ struct CitizenToolsView: View {
             )
             let ins = res.objectValue?.int("inserted") ?? 0
             let upd = res.objectValue?.int("updated") ?? 0
-            statusMsg = "Đã nhập \(ins) mới, cập nhật \(upd) công dân từ API Dân cư."
+            router.showToast("Đã nhập \(ins) mới, cập nhật \(upd) công dân.", style: .success)
             danCuSelected.removeAll()
         } catch {
-            errorMsg = error.localizedDescription
+            router.showToast(error.localizedDescription, style: .error)
         }
     }
 
@@ -267,13 +497,15 @@ struct CitizenToolsView: View {
         do {
             shareURL = try await APIClient.shared.downloadFile("/api/citizens/template", suggestedName: "Mau_Nhap_Cong_Dan.xlsx")
         } catch {
-            errorMsg = error.localizedDescription
+            router.showToast(error.localizedDescription, style: .error)
         }
     }
 
     private func importExcel(_ url: URL) async {
         guard url.startAccessingSecurityScopedResource() else { return }
         defer { url.stopAccessingSecurityScopedResource() }
+        isImportingExcel = true
+        defer { isImportingExcel = false }
         do {
             let data = try Data(contentsOf: url)
             let res = try await APIClient.shared.uploadMultipart(
@@ -285,10 +517,10 @@ struct CitizenToolsView: View {
             )
             let ins = res.objectValue?.int("inserted") ?? 0
             let skip = res.objectValue?.int("skipped") ?? 0
-            statusMsg = "Nhập thành công \(ins) công dân, bỏ qua \(skip)."
+            router.showToast("Nhập thành công \(ins) công dân (bỏ qua \(skip)).", style: .success)
             errorMsg = nil
         } catch {
-            errorMsg = error.localizedDescription
+            router.showToast(error.localizedDescription, style: .error)
         }
     }
 }

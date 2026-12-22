@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct DynamicFormView: View {
     let schema: TableSchema
@@ -6,6 +7,8 @@ struct DynamicFormView: View {
     let onSaved: () -> Void
 
     @Environment(\.dismiss) var dismiss
+    @EnvironmentObject var router: AppRouter
+
     @State private var values: [String: String] = [:]
     @State private var boolValues: [String: Bool] = [:]
     @State private var isSaving = false
@@ -13,24 +16,47 @@ struct DynamicFormView: View {
 
     var isEditing: Bool { existingRecord != nil }
 
+    private var requiredFields: [FieldSpec] {
+        schema.fields.filter { $0.required }
+    }
+
+    private var optionalFields: [FieldSpec] {
+        schema.fields.filter { !$0.required }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
                 if let err = errorMsg {
                     Section {
-                        Text(err)
-                            .foregroundColor(AppTheme.danger)
-                            .font(.footnote)
+                        ErrorBannerView(message: err)
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
                     }
                 }
 
-                Section(schema.title) {
-                    ForEach(schema.fields) { field in
-                        fieldInput(field)
+                if !requiredFields.isEmpty {
+                    Section {
+                        ForEach(requiredFields) { field in
+                            fieldInput(field)
+                        }
+                    } header: {
+                        Label("Thông tin bắt buộc", systemImage: "asterisk.circle.fill")
+                            .foregroundColor(AppTheme.primary)
+                    }
+                }
+
+                if !optionalFields.isEmpty {
+                    Section {
+                        ForEach(optionalFields) { field in
+                            fieldInput(field)
+                        }
+                    } header: {
+                        Label("Thông tin chi tiết", systemImage: "list.bullet.rectangle")
                     }
                 }
             }
-            .navigationTitle(isEditing ? "Cập nhật hồ sơ" : "Thêm mới")
+            .navigationTitle(isEditing ? "Cập nhật hồ sơ" : "Thêm mới • \(schema.title)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -43,10 +69,18 @@ struct DynamicFormView: View {
                         if isSaving {
                             ProgressView()
                         } else {
-                            Text("Lưu").fontWeight(.semibold)
+                            Text(isEditing ? "Cập nhật" : "Lưu mới")
+                                .fontWeight(.bold)
                         }
                     }
                     .disabled(isSaving)
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Xong") {
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    }
+                    .fontWeight(.semibold)
                 }
             }
             .onAppear {
@@ -57,29 +91,53 @@ struct DynamicFormView: View {
 
     @ViewBuilder
     private func fieldInput(_ field: FieldSpec) -> some View {
+        let displayLabel = field.required ? "\(field.label) *" : field.label
         switch field.kind {
         case .text:
-            TextField(field.label, text: binding(for: field.id))
-        case .number:
-            TextField(field.label, text: binding(for: field.id))
-                .keyboardType(.decimalPad)
-        case .date:
-            TextField("\(field.label) (YYYY-MM-DD)", text: binding(for: field.id))
-                .keyboardType(.numbersAndPunctuation)
-        case .multiline:
             VStack(alignment: .leading, spacing: 4) {
-                Text(field.label)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                TextEditor(text: binding(for: field.id))
-                    .frame(minHeight: 72)
+                Text(displayLabel)
+                    .font(.caption.weight(.medium))
+                    .foregroundColor(field.required ? AppTheme.primary : .secondary)
+                TextField("Nhập \(field.label.lowercased())...", text: binding(for: field.id))
             }
+            .padding(.vertical, 2)
+
+        case .number:
+            VStack(alignment: .leading, spacing: 4) {
+                Text(displayLabel)
+                    .font(.caption.weight(.medium))
+                    .foregroundColor(field.required ? AppTheme.primary : .secondary)
+                TextField("0", text: binding(for: field.id))
+                    .keyboardType(.decimalPad)
+                    .monospacedDigit()
+            }
+            .padding(.vertical, 2)
+
+        case .date:
+            OptionalDatePickerField(label: displayLabel, dateString: binding(for: field.id))
+                .padding(.vertical, 2)
+
+        case .multiline:
+            VStack(alignment: .leading, spacing: 6) {
+                Text(displayLabel)
+                    .font(.caption.weight(.medium))
+                    .foregroundColor(field.required ? AppTheme.primary : .secondary)
+                TextEditor(text: binding(for: field.id))
+                    .frame(minHeight: 84)
+                    .padding(6)
+                    .background(AppTheme.surfaceSecondary.opacity(0.6))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+            .padding(.vertical, 2)
+
         case .toggle:
-            Toggle(field.label, isOn: boolBinding(for: field.id))
+            Toggle(displayLabel, isOn: boolBinding(for: field.id))
+                .tint(AppTheme.primary)
+
         case .picker(let options):
-            Picker(field.label, selection: binding(for: field.id)) {
+            Picker(displayLabel, selection: binding(for: field.id)) {
                 ForEach(options, id: \.self) { opt in
-                    Text(opt.isEmpty ? "— Chọn —" : opt).tag(opt)
+                    Text(opt.isEmpty ? "— Chưa chọn —" : opt).tag(opt)
                 }
             }
         }
@@ -122,7 +180,8 @@ struct DynamicFormView: View {
     private func save() async {
         for field in schema.fields where field.required {
             if (values[field.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                errorMsg = "Vui lòng nhập \(field.label)"
+                errorMsg = "Vui lòng nhập đầy đủ trường bắt buộc: \(field.label)"
+                Haptics.warning()
                 return
             }
         }
@@ -147,17 +206,20 @@ struct DynamicFormView: View {
                     method: "PUT",
                     body: payload
                 )
+                router.showToast("Đã cập nhật hồ sơ thành công.", style: .success)
             } else {
                 _ = try await APIClient.shared.requestJSON(
                     "/api/records/\(schema.id)",
                     method: "POST",
                     body: payload
                 )
+                router.showToast("Đã thêm mới hồ sơ thành công.", style: .success)
             }
             onSaved()
             dismiss()
         } catch {
             errorMsg = error.localizedDescription
+            Haptics.error()
         }
     }
 }
